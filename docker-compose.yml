@@ -1,0 +1,45 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports: ["80:80"]
+    volumes: ["./nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [app]
+    networks: [legalnet]
+  app:
+    build: .
+    env_file: .env
+    depends_on: [postgres, redis, qdrant]
+    volumes: [".:/app"]
+    networks: [legalnet]
+    expose: ["8000"]
+  celery-worker:
+    build: .
+    command: celery -A app.core.celery_app worker --loglevel=info --concurrency=2
+    env_file: .env
+    depends_on: [postgres, redis, qdrant]
+    volumes: [".:/app"]
+    networks: [legalnet]
+  celery-beat:
+    build: .
+    command: celery -A app.core.celery_app beat --loglevel=info
+    env_file: .env
+    depends_on: [redis, celery-worker]
+    volumes: [".:/app"]
+    networks: [legalnet]
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: legal, POSTGRES_PASSWORD: legal, POSTGRES_DB: legalrag }
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    ports: ["5432:5432"]
+    networks: [legalnet]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    networks: [legalnet]
+  qdrant:
+    image: qdrant/qdrant:v1.10.1
+    ports: ["6333:6333"]
+    volumes: ["qdrantdata:/qdrant/storage"]
+    networks: [legalnet]
+volumes: { pgdata: {}, qdrantdata: {} }
+networks: { legalnet: { driver: bridge } }
